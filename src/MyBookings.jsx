@@ -24,6 +24,7 @@ export default function MyBookings({onBookRoom}) {
   const [editEndTime, setEditEndTime] = useState('');
   const [editError, setEditError] = useState('');
   const [changingRoomId, setChangingRoomId] = useState(null);
+  const [savingRoomId, setSavingRoomId] = useState(null);
   const [targetRoomId, setTargetRoomId] = useState('');
   const [changeRoomError, setChangeRoomError] = useState('');
 
@@ -105,13 +106,35 @@ export default function MyBookings({onBookRoom}) {
     setChangeRoomError('');
   };
 
-  const saveRoomChange = (event, booking) => {
+  const saveRoomChange = async (event, booking) => {
     event.preventDefault();
     if (!targetRoomId || Number(targetRoomId) === booking.roomId) {
       setChangeRoomError('Vui lòng chọn phòng khác với phòng hiện tại.');
       return;
     }
-    setChangeRoomError('Chưa nối API lưu đổi phòng (đang chờ Phiên 2).');
+    setSavingRoomId(booking.id);
+    setChangeRoomError('');
+    try {
+      const response = await fetch(`/api/bookings/${booking.id}/change-room`, {
+        method: 'PATCH',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({roomId: Number(targetRoomId)}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || 'Không thể đổi phòng');
+      }
+      setBookings((prev) =>
+        prev
+          .map((item) => (item.id === booking.id ? result.booking : item))
+          .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)),
+      );
+      setChangingRoomId(null);
+    } catch (err) {
+      setChangeRoomError(err.message);
+    } finally {
+      setSavingRoomId(null);
+    }
   };
 
   const saveTimeChange = async (event, id) => {
@@ -256,10 +279,15 @@ export default function MyBookings({onBookRoom}) {
                     </div>
                     {changeRoomError && <p className="booking-edit-error">{changeRoomError}</p>}
                     <div className="booking-edit-actions">
-                      <button type="submit" className="btn-primary">
+                      <button type="submit" className="btn-primary" disabled={savingRoomId === booking.id}>
                         Lưu phòng mới
                       </button>
-                      <button type="button" className="btn-secondary" onClick={cancelChangingRoom}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={savingRoomId === booking.id}
+                        onClick={cancelChangingRoom}
+                      >
                         Đóng
                       </button>
                     </div>
